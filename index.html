@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MySQL 表结构对比工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .upload-section {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 30px;
+        }
+
+        .file-upload-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .file-upload {
+            border: 2px dashed #667eea;
+            border-radius: 8px;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .file-upload:hover {
+            border-color: #764ba2;
+            background: #f8f9ff;
+        }
+
+        .file-upload.has-file {
+            border-color: #10b981;
+            background: #f0fdf4;
+        }
+
+        .file-upload input {
+            display: none;
+        }
+
+        .file-icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+        }
+
+        .file-upload-label {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+
+        .file-name {
+            font-size: 0.9em;
+            color: #666;
+            margin-top: 10px;
+        }
+
+        .compare-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .compare-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+        }
+
+        .compare-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: white;
+            font-size: 1.1em;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        /* 进度条样式 */
+        .progress-container {
+            display: none;
+            margin-top: 20px;
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .progress-container.show {
+            display: block;
+        }
+
+        .progress-bar-wrapper {
+            width: 100%;
+            height: 8px;
+            background: #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            width: 0%;
+            transition: width 0.3s ease;
+            border-radius: 4px;
+        }
+
+        .progress-text {
+            text-align: center;
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        /* 拖拽样式 */
+        .file-upload.drag-over {
+            border-color: #764ba2;
+            background: #f0f4ff;
+            transform: scale(1.02);
+        }
+
+        /* 文件预览样式 */
+        .file-preview {
+            display: none;
+            margin-top: 10px;
+            padding: 10px;
+            background: #f9fafb;
+            border-radius: 6px;
+            font-size: 0.85em;
+            color: #666;
+        }
+
+        .file-preview.show {
+            display: block;
+        }
+
+        .file-preview-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 3px 0;
+        }
+
+        .file-preview-label {
+            font-weight: 600;
+            color: #374151;
+        }
+
+        /* 模态框样式 */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.3s;
+        }
+
+        .modal.show {
+            display: block;
+        }
+
+        .modal-content {
+            background-color: #fefefe;
+            margin: 5% auto;
+            padding: 0;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 1200px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            animation: slideDown 0.3s;
+        }
+
+        .modal-header {
+            padding: 20px 25px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 12px 12px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h2 {
+            margin: 0;
+            font-size: 1.5em;
+            color: white;
+        }
+
+        .modal-close {
+            color: white;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: background 0.3s;
+        }
+
+        .modal-close:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .modal-body {
+            padding: 25px;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        .sql-code {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 20px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.9em;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            color: #333;
+            overflow-x: auto;
+        }
+
+        .sql-comparison-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 10px;
+        }
+
+        .sql-comparison-item {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 15px;
+        }
+
+        .sql-comparison-item h3 {
+            margin: 0 0 15px 0;
+            padding: 10px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 4px;
+            font-size: 1em;
+            text-align: center;
+        }
+
+        .sql-comparison-item.db-a h3 {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        }
+
+        .sql-comparison-item.db-b h3 {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        }
+
+        .sql-comparison-item pre {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            padding: 15px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.85em;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            color: #333;
+            overflow-x: auto;
+            margin: 0;
+        }
+
+        @media (max-width: 968px) {
+            .sql-comparison-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .copy-btn {
+            margin-top: 15px;
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: transform 0.2s;
+        }
+
+        .copy-btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .copy-btn:active {
+            transform: translateY(0);
+        }
+
+        /* 表名标签可点击样式 */
+        .table-tag {
+            padding: 8px 16px;
+            background: #f3f4f6;
+            border-radius: 6px;
+            font-size: 0.95em;
+            color: #374151;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .table-tag:hover {
+            background: #667eea;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes slideDown {
+            from {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .results {
+            display: none;
+        }
+
+        .results.show {
+            display: block;
+        }
+
+        .result-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .result-card h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .badge-primary {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .badge-success {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        .badge-warning {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .badge-danger {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .table-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .table-tag {
+            padding: 8px 16px;
+            background: #f3f4f6;
+            border-radius: 6px;
+            font-size: 0.95em;
+            color: #374151;
+        }
+
+        .diff-section {
+            margin-top: 20px;
+        }
+
+        .diff-table {
+            margin-top: 15px;
+            padding: 15px;
+            background: #f9fafb;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .diff-table h3 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 1.2em;
+        }
+
+        .diff-item {
+            padding: 10px;
+            background: white;
+            margin: 8px 0;
+            border-radius: 6px;
+            border-left: 3px solid #e5e7eb;
+        }
+
+        .diff-item.added {
+            border-left-color: #10b981;
+            background: #f0fdf4;
+        }
+
+        .diff-item.removed {
+            border-left-color: #ef4444;
+            background: #fef2f2;
+        }
+
+        .diff-item.modified {
+            border-left-color: #f59e0b;
+            background: #fffbeb;
+        }
+
+        .column-diff {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 5px;
+            font-size: 0.9em;
+        }
+
+        .column-diff-item {
+            padding: 8px;
+            background: white;
+            border-radius: 4px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        @media (max-width: 768px) {
+            .file-upload-group {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>🔍 MySQL 表结构对比工具</h1>
+        <p>上传两个 mysqldump 导出的 SQL 文件进行结构对比</p>
+    </div>
+
+    <div class="upload-section">
+        <div class="file-upload-group">
+            <div class="file-upload" id="uploadA" onclick="document.getElementById('fileA').click()">
+                <input type="file" id="fileA" accept=".sql" onchange="handleFileSelect('A')">
+                <div class="file-icon">📁</div>
+                <div class="file-upload-label">数据库 A (dbA.sql)</div>
+                <div class="file-name" id="fileNameA">点击选择文件或拖拽到此处</div>
+                <div class="file-preview" id="filePreviewA">
+                    <div class="file-preview-item">
+                        <span class="file-preview-label">文件大小:</span>
+                        <span id="fileSizeA">-</span>
+                    </div>
+                    <div class="file-preview-item">
+                        <span class="file-preview-label">最后修改:</span>
+                        <span id="fileModifiedA">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="file-upload" id="uploadB" onclick="document.getElementById('fileB').click()">
+                <input type="file" id="fileB" accept=".sql" onchange="handleFileSelect('B')">
+                <div class="file-icon">📁</div>
+                <div class="file-upload-label">数据库 B (dbB.sql)</div>
+                <div class="file-name" id="fileNameB">点击选择文件或拖拽到此处</div>
+                <div class="file-preview" id="filePreviewB">
+                    <div class="file-preview-item">
+                        <span class="file-preview-label">文件大小:</span>
+                        <span id="fileSizeB">-</span>
+                    </div>
+                    <div class="file-preview-item">
+                        <span class="file-preview-label">最后修改:</span>
+                        <span id="fileModifiedB">-</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-bottom: 20px; padding: 20px; background: #f9fafb; border-radius: 8px;">
+            <div style="font-weight: 600; margin-bottom: 12px; color: #374151;">字段对比选项:</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 20px;">
+                <label style="display: flex; align-items: center; cursor: pointer; color: #4b5563;">
+                    <input type="checkbox" id="ignoreComments" checked style="margin-right: 8px; width: 18px; height: 18px; cursor: pointer;">
+                    <span>忽略字段注释 (COMMENT)</span>
+                </label>
+                <label style="display: flex; align-items: center; cursor: pointer; color: #4b5563;">
+                    <input type="checkbox" id="ignoreCharset" checked style="margin-right: 8px; width: 18px; height: 18px; cursor: pointer;">
+                    <span>忽略字符集 (CHARACTER SET)</span>
+                </label>
+                <label style="display: flex; align-items: center; cursor: pointer; color: #4b5563;">
+                    <input type="checkbox" id="ignoreCollate" checked style="margin-right: 8px; width: 18px; height: 18px; cursor: pointer;">
+                    <span>忽略排序规则 (COLLATE)</span>
+                </label>
+            </div>
+        </div>
+
+        <button class="compare-btn" id="compareBtn" onclick="compareFiles()" disabled>
+            开始对比
+        </button>
+    </div>
+
+    <div class="loading" id="loading">
+        <div>⏳ 正在分析对比中...</div>
+    </div>
+
+    <!-- 进度条 -->
+    <div class="progress-container" id="progressContainer">
+        <div class="progress-bar-wrapper">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="progress-text" id="progressText">正在上传文件... 0%</div>
+    </div>
+
+    <div class="results" id="results">
+        <div class="result-card">
+            <h2>
+                <span>📊 对比概览</span>
+            </h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 15px;">
+                <div style="padding: 15px; background: #dbeafe; border-radius: 8px; text-align: center;">
+                    <div style="font-size: 2em; font-weight: bold; color: #1e40af;" id="commonCount">0</div>
+                    <div style="color: #1e40af; margin-top: 5px;">共有表</div>
+                </div>
+                <div style="padding: 15px; background: #fee2e2; border-radius: 8px; text-align: center;">
+                    <div style="font-size: 2em; font-weight: bold; color: #991b1b;" id="onlyACount">0</div>
+                    <div style="color: #991b1b; margin-top: 5px;">仅A独有</div>
+                </div>
+                <div style="padding: 15px; background: #fef3c7; border-radius: 8px; text-align: center;">
+                    <div style="font-size: 2em; font-weight: bold; color: #92400e;" id="onlyBCount">0</div>
+                    <div style="color: #92400e; margin-top: 5px;">仅B独有</div>
+                </div>
+                <div style="padding: 15px; background: #dcfce7; border-radius: 8px; text-align: center;">
+                    <div style="font-size: 2em; font-weight: bold; color: #15803d;" id="diffCount">0</div>
+                    <div style="color: #15803d; margin-top: 5px;">结构差异</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="result-card" id="onlyACard" style="display: none;">
+            <h2>
+                🔴 仅数据库 A 独有的表
+                <span class="badge badge-danger" id="onlyABadge">0</span>
+            </h2>
+            <div class="table-list" id="onlyAList"></div>
+        </div>
+
+        <div class="result-card" id="onlyBCard" style="display: none;">
+            <h2>
+                🟡 仅数据库 B 独有的表
+                <span class="badge badge-warning" id="onlyBBadge">0</span>
+            </h2>
+            <div class="table-list" id="onlyBList"></div>
+        </div>
+
+        <div class="result-card" id="commonCard" style="display: none;">
+            <h2>
+                🟢 共有的表
+                <span class="badge badge-success" id="commonBadge">0</span>
+            </h2>
+            <div class="table-list" id="commonList"></div>
+        </div>
+
+        <div class="result-card" id="diffCard" style="display: none;">
+            <h2>
+                ⚠️ 结构差异详情
+                <span class="badge badge-primary" id="diffBadge">0</span>
+            </h2>
+            <div class="diff-section" id="diffDetails"></div>
+        </div>
+    </div>
+</div>
+
+<!-- SQL 模态框 -->
+<div id="sqlModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="modalTableName">表结构 SQL</h2>
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <pre class="sql-code" id="sqlCode"></pre>
+            <button class="copy-btn" onclick="copySQLToClipboard()">📋 复制 SQL</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let fileA = null;
+    let fileB = null;
+    let comparisonData = null; // 保存对比结果数据
+
+    // 显示建表SQL的函数
+    function showCreateSQL(tableName, database) {
+        if (!comparisonData) {
+            alert('没有对比数据');
+            return;
+        }
+
+        const modalBody = document.querySelector('.modal-body');
+
+        // 如果是共有的表(database为'BOTH'),显示A和B的对比
+        if (database === 'BOTH') {
+            const tableInfoA = comparisonData.tablesA[tableName];
+            const tableInfoB = comparisonData.tablesB[tableName];
+
+            if (!tableInfoA || !tableInfoA.createSQL || !tableInfoB || !tableInfoB.createSQL) {
+                alert('未找到该表的建表语句');
+                return;
+            }
+
+            document.getElementById('modalTableName').textContent = `${tableName} - 对比视图`;
+
+            modalBody.innerHTML = `
+                <div class="sql-comparison-container">
+                    <div class="sql-comparison-item db-a">
+                        <h3>🔴 数据库 A</h3>
+                        <pre>${escapeHtml(tableInfoA.createSQL)}</pre>
+                    </div>
+                    <div class="sql-comparison-item db-b">
+                        <h3>🟢 数据库 B</h3>
+                        <pre>${escapeHtml(tableInfoB.createSQL)}</pre>
+                    </div>
+                </div>
+                <button class="copy-btn" onclick="copySQLToClipboard(event)">📋 复制数据库A的SQL</button>
+            `;
+        } else {
+            // 单独显示A或B
+            let tableInfo = null;
+            let dbLabel = '';
+
+            if (database === 'A') {
+                tableInfo = comparisonData.tablesA[tableName];
+                dbLabel = '数据库 A';
+            } else if (database === 'B') {
+                tableInfo = comparisonData.tablesB[tableName];
+                dbLabel = '数据库 B';
+            }
+
+            if (!tableInfo || !tableInfo.createSQL) {
+                alert('未找到该表的建表语句');
+                return;
+            }
+
+            document.getElementById('modalTableName').textContent = `${tableName} (${dbLabel})`;
+
+            modalBody.innerHTML = `
+                <pre class="sql-code" id="sqlCode">${escapeHtml(tableInfo.createSQL)}</pre>
+                <button class="copy-btn" onclick="copySQLToClipboard(event)">📋 复制 SQL</button>
+            `;
+        }
+
+        document.getElementById('sqlModal').classList.add('show');
+    }
+
+    // HTML转义函数,防止XSS
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // 关闭模态框
+    function closeModal() {
+        document.getElementById('sqlModal').classList.remove('show');
+    }
+
+    // 复制SQL到剪贴板
+    function copySQLToClipboard(event) {
+        // 获取SQL代码 - 优先从sqlCode元素获取，如果不存在则从db-a的pre元素获取
+        let sqlCode;
+        const sqlCodeElement = document.getElementById('sqlCode');
+        if (sqlCodeElement) {
+            sqlCode = sqlCodeElement.textContent;
+        } else {
+            // 对比视图时，复制数据库A的SQL
+            const dbAPre = document.querySelector('.sql-comparison-item.db-a pre');
+            if (dbAPre) {
+                sqlCode = dbAPre.textContent;
+            } else {
+                alert('未找到SQL代码');
+                return;
+            }
+        }
+
+        navigator.clipboard.writeText(sqlCode).then(() => {
+            const btn = event.target;
+            const originalText = btn.textContent;
+            btn.textContent = '✓ 已复制';
+            setTimeout(() => {
+                btn.textContent = originalText;
+            }, 2000);
+        }).catch(err => {
+            alert('复制失败: ' + err);
+        });
+    }
+
+    // 点击模态框外部关闭
+    window.onclick = function(event) {
+        const modal = document.getElementById('sqlModal');
+        if (event.target === modal) {
+            closeModal();
+        }
+    }
+
+    // 初始化拖拽功能
+    function initDragAndDrop() {
+        ['A', 'B'].forEach(type => {
+            const uploadArea = document.getElementById('upload' + type);
+
+            // 阻止默认拖拽行为
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                uploadArea.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            // 拖拽样式
+            ['dragenter', 'dragover'].forEach(eventName => {
+                uploadArea.addEventListener(eventName, () => {
+                    uploadArea.classList.add('drag-over');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                uploadArea.addEventListener(eventName, () => {
+                    uploadArea.classList.remove('drag-over');
+                }, false);
+            });
+
+            // 处理文件拖拽
+            uploadArea.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+
+                if (files.length > 0) {
+                    const file = files[0];
+                    if (file.name.endsWith('.sql')) {
+                        handleFileDropped(type, file);
+                    } else {
+                        alert('请上传 .sql 文件');
+                    }
+                }
+            }, false);
+        });
+    }
+
+    function handleFileDropped(type, file) {
+        if (type === 'A') {
+            fileA = file;
+            document.getElementById('fileNameA').textContent = file.name;
+            document.getElementById('uploadA').classList.add('has-file');
+            updateFilePreview('A', file);
+        } else {
+            fileB = file;
+            document.getElementById('fileNameB').textContent = file.name;
+            document.getElementById('uploadB').classList.add('has-file');
+            updateFilePreview('B', file);
+        }
+
+        // 启用按钮
+        document.getElementById('compareBtn').disabled = !(fileA && fileB);
+    }
+
+    function handleFileSelect(type) {
+        const input = document.getElementById('file' + type);
+        const file = input.files[0];
+
+        if (file) {
+            if (type === 'A') {
+                fileA = file;
+                document.getElementById('fileNameA').textContent = file.name;
+                document.getElementById('uploadA').classList.add('has-file');
+                updateFilePreview('A', file);
+            } else {
+                fileB = file;
+                document.getElementById('fileNameB').textContent = file.name;
+                document.getElementById('uploadB').classList.add('has-file');
+                updateFilePreview('B', file);
+            }
+        }
+
+        // 启用按钮
+        document.getElementById('compareBtn').disabled = !(fileA && fileB);
+    }
+
+    // 更新文件预览信息
+    function updateFilePreview(type, file) {
+        const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
+        const lastModified = new Date(file.lastModified).toLocaleString('zh-CN');
+
+        document.getElementById('fileSize' + type).textContent = sizeInMB + ' MB';
+        document.getElementById('fileModified' + type).textContent = lastModified;
+        document.getElementById('filePreview' + type).classList.add('show');
+    }
+
+    // 更新进度条
+    function updateProgress(percent, text) {
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const progressContainer = document.getElementById('progressContainer');
+
+        progressContainer.classList.add('show');
+        progressBar.style.width = percent + '%';
+        progressText.textContent = text + ' ' + percent + '%';
+    }
+
+    async function compareFiles() {
+        const formData = new FormData();
+        formData.append('fileA', fileA);
+        formData.append('fileB', fileB);
+
+        // 添加对比选项
+        formData.append('ignoreComments', document.getElementById('ignoreComments').checked);
+        formData.append('ignoreCharset', document.getElementById('ignoreCharset').checked);
+        formData.append('ignoreCollate', document.getElementById('ignoreCollate').checked);
+
+        document.getElementById('loading').classList.remove('show');
+        document.getElementById('results').classList.remove('show');
+        document.getElementById('progressContainer').classList.remove('show');
+
+        // 显示进度条
+        updateProgress(0, '正在上传文件');
+
+        try {
+            // 使用 XMLHttpRequest 来监控上传进度
+            const xhr = new XMLHttpRequest();
+
+            xhr.upload.addEventListener('progress', (e) => {
+                if (e.lengthComputable) {
+                    const percentComplete = Math.round((e.loaded / e.total) * 50); // 上传占50%
+                    updateProgress(percentComplete, '正在上传文件');
+                }
+            });
+
+            xhr.addEventListener('load', () => {
+                if (xhr.status === 200) {
+                    updateProgress(100, '对比完成');
+                    const result = JSON.parse(xhr.responseText);
+
+                    setTimeout(() => {
+                        document.getElementById('progressContainer').classList.remove('show');
+                        displayResults(result);
+                    }, 500);
+                } else {
+                    throw new Error('对比失败');
+                }
+            });
+
+            xhr.addEventListener('error', () => {
+                throw new Error('网络错误');
+            });
+
+            xhr.addEventListener('readystatechange', () => {
+                if (xhr.readyState === 3) {
+                    // 正在处理响应
+                    updateProgress(75, '正在分析对比');
+                }
+            });
+
+            xhr.open('POST', 'http://localhost:8080/api/compare');
+            xhr.send(formData);
+
+            // 模拟处理进度(因为服务器端处理时间无法准确获取)
+            setTimeout(() => {
+                if (xhr.readyState !== 4) {
+                    updateProgress(60, '正在分析对比');
+                }
+            }, 1000);
+
+        } catch (error) {
+            alert('对比过程出错: ' + error.message);
+            document.getElementById('progressContainer').classList.remove('show');
+        }
+    }
+
+    function displayResults(result) {
+        // 保存对比数据供后续使用
+        comparisonData = result;
+
+        // 更新概览数字
+        document.getElementById('commonCount').textContent = result.common.length;
+        document.getElementById('onlyACount').textContent = result.onlyInA.length;
+        document.getElementById('onlyBCount').textContent = result.onlyInB.length;
+        document.getElementById('diffCount').textContent = Object.keys(result.differences).length;
+
+        // 显示仅A独有的表 (可点击)
+        if (result.onlyInA.length > 0) {
+            document.getElementById('onlyACard').style.display = 'block';
+            document.getElementById('onlyABadge').textContent = result.onlyInA.length;
+            document.getElementById('onlyAList').innerHTML = result.onlyInA
+                .map(table => `<div class="table-tag" onclick="showCreateSQL('${table}', 'A')">${table}</div>`)
+                .join('');
+        }
+
+        // 显示仅B独有的表 (可点击)
+        if (result.onlyInB.length > 0) {
+            document.getElementById('onlyBCard').style.display = 'block';
+            document.getElementById('onlyBBadge').textContent = result.onlyInB.length;
+            document.getElementById('onlyBList').innerHTML = result.onlyInB
+                .map(table => `<div class="table-tag" onclick="showCreateSQL('${table}', 'B')">${table}</div>`)
+                .join('');
+        }
+
+        // 显示共有的表 (可点击 - 显示A和B的对比)
+        if (result.common.length > 0) {
+            document.getElementById('commonCard').style.display = 'block';
+            document.getElementById('commonBadge').textContent = result.common.length;
+            document.getElementById('commonList').innerHTML = result.common
+                .map(table => `<div class="table-tag" onclick="showCreateSQL('${table}', 'BOTH')" title="点击查看数据库A和B的对比">${table}</div>`)
+                .join('');
+        }
+
+        // 显示差异详情
+        if (Object.keys(result.differences).length > 0) {
+            document.getElementById('diffCard').style.display = 'block';
+            document.getElementById('diffBadge').textContent = Object.keys(result.differences).length;
+
+            let diffHTML = '';
+            for (const [tableName, diff] of Object.entries(result.differences)) {
+                diffHTML += `<div class="diff-table">
+                        <h3>表: ${tableName}</h3>`;
+
+                if (diff.columnsOnlyInA.length > 0) {
+                    diffHTML += `<div style="margin-top: 10px;">
+                            <strong style="color: #ef4444;">🔴 仅在 A 中存在的字段:</strong>`;
+                    diff.columnsOnlyInA.forEach(col => {
+                        diffHTML += `<div class="diff-item removed">${col}</div>`;
+                    });
+                    diffHTML += `</div>`;
+                }
+
+                if (diff.columnsOnlyInB.length > 0) {
+                    diffHTML += `<div style="margin-top: 10px;">
+                            <strong style="color: #10b981;">🟢 仅在 B 中存在的字段:</strong>`;
+                    diff.columnsOnlyInB.forEach(col => {
+                        diffHTML += `<div class="diff-item added">${col}</div>`;
+                    });
+                    diffHTML += `</div>`;
+                }
+
+                if (diff.columnsDiff.length > 0) {
+                    diffHTML += `<div style="margin-top: 10px;">
+                            <strong style="color: #f59e0b;">🟡 字段类型不同:</strong>`;
+                    diff.columnsDiff.forEach(colDiff => {
+                        diffHTML += `<div class="diff-item modified">
+                                <strong>${colDiff.columnName}</strong>
+                                <div class="column-diff">
+                                    <div class="column-diff-item">
+                                        <div style="font-weight: 600; color: #ef4444;">A: </div>
+                                        <div>${colDiff.typeInA}</div>
+                                    </div>
+                                    <div class="column-diff-item">
+                                        <div style="font-weight: 600; color: #10b981;">B: </div>
+                                        <div>${colDiff.typeInB}</div>
+                                    </div>
+                                </div>
+                            </div>`;
+                    });
+                    diffHTML += `</div>`;
+                }
+
+                if (diff.indexesOnlyInA && diff.indexesOnlyInA.length > 0) {
+                    diffHTML += `<div style="margin-top: 10px;">
+                            <strong style="color: #ef4444;">🔴 仅在 A 中存在的索引:</strong>`;
+                    diff.indexesOnlyInA.forEach(idx => {
+                        diffHTML += `<div class="diff-item removed">${idx}</div>`;
+                    });
+                    diffHTML += `</div>`;
+                }
+
+                if (diff.indexesOnlyInB && diff.indexesOnlyInB.length > 0) {
+                    diffHTML += `<div style="margin-top: 10px;">
+                            <strong style="color: #10b981;">🟢 仅在 B 中存在的索引:</strong>`;
+                    diff.indexesOnlyInB.forEach(idx => {
+                        diffHTML += `<div class="diff-item added">${idx}</div>`;
+                    });
+                    diffHTML += `</div>`;
+                }
+
+                diffHTML += `</div>`;
+            }
+            document.getElementById('diffDetails').innerHTML = diffHTML;
+        }
+
+        document.getElementById('results').classList.add('show');
+    }
+
+    // 页面加载完成后初始化拖拽功能
+    document.addEventListener('DOMContentLoaded', () => {
+        initDragAndDrop();
+    });
+</script>
+</body>
+</html>
